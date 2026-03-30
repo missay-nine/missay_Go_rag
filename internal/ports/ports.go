@@ -20,6 +20,22 @@ type DocumentRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
+type DocumentJobRepository interface {
+	Create(ctx context.Context, job model.DocumentJob) error
+	Update(ctx context.Context, job model.DocumentJob) error
+	GetByID(ctx context.Context, id string) (model.DocumentJob, error)
+	GetByDocumentID(ctx context.Context, documentID string) (model.DocumentJob, error)
+	ListPending(ctx context.Context, limit int) ([]model.DocumentJob, error)
+	DeleteByDocumentID(ctx context.Context, documentID string) error
+}
+
+type UserRepository interface {
+	Create(ctx context.Context, user model.User) error
+	GetByID(ctx context.Context, id string) (model.User, error)
+	GetByEmail(ctx context.Context, email string) (model.User, error)
+	GetByUsername(ctx context.Context, username string) (model.User, error)
+}
+
 type Parser interface {
 	Supports(ext string) bool
 	Parse(ctx context.Context, filePath string) (model.ParseResult, error)
@@ -47,12 +63,30 @@ type LLMClient interface {
 	Generate(ctx context.Context, prompt string, opt model.GenerateOptions) (model.LLMResponse, error)
 }
 
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	Compare(hash string, password string) error
+}
+
+type TokenManager interface {
+	IssueToken(user model.User) (string, error)
+	ParseToken(token string) (model.AuthClaims, error)
+}
+
 type DocumentService interface {
 	Ingest(ctx context.Context, fileHeader *multipart.FileHeader) (model.UploadResult, error)
+	Get(ctx context.Context, documentID string) (model.Document, error)
+	GetJob(ctx context.Context, documentID string) (model.DocumentJob, error)
 	List(ctx context.Context) ([]model.Document, error)
 	Delete(ctx context.Context, documentID string) error
 }
 
 type QAService interface {
 	Ask(ctx context.Context, req model.AskRequest) (model.AskResponse, error)
+}
+
+type AuthService interface {
+	Register(ctx context.Context, req model.RegisterRequest) (model.AuthResponse, error)
+	Login(ctx context.Context, req model.LoginRequest) (model.AuthResponse, error)
+	Me(ctx context.Context) (model.User, error)
 }

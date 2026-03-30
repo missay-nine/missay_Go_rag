@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,6 +138,7 @@ func (r *JSONDocumentRepository) load() (map[string]model.Document, error) {
 	}
 
 	for _, item := range records {
+		item.UserID = strings.TrimSpace(item.UserID)
 		out[item.ID] = item
 	}
 	return out, nil

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mime/multipart"
 	"sort"
+	"strings"
 
 	"missay_Go_rag/internal/model"
 )
@@ -113,6 +114,92 @@ func (r *stubDocumentRepo) onlyDocument() model.Document {
 	return model.Document{}
 }
 
+type stubDocumentJobRepo struct {
+	jobs       map[string]model.DocumentJob
+	createErr  error
+	updateErr  error
+	getErr     error
+	pendingErr error
+	deleteErr  error
+}
+
+func newStubDocumentJobRepo() *stubDocumentJobRepo {
+	return &stubDocumentJobRepo{jobs: make(map[string]model.DocumentJob)}
+}
+
+func (r *stubDocumentJobRepo) Create(ctx context.Context, job model.DocumentJob) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.jobs[job.ID] = job
+	return nil
+}
+
+func (r *stubDocumentJobRepo) Update(ctx context.Context, job model.DocumentJob) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	if _, ok := r.jobs[job.ID]; !ok {
+		return errors.New("document job not found")
+	}
+	r.jobs[job.ID] = job
+	return nil
+}
+
+func (r *stubDocumentJobRepo) GetByID(ctx context.Context, id string) (model.DocumentJob, error) {
+	if r.getErr != nil {
+		return model.DocumentJob{}, r.getErr
+	}
+	job, ok := r.jobs[id]
+	if !ok {
+		return model.DocumentJob{}, errors.New("document job not found")
+	}
+	return job, nil
+}
+
+func (r *stubDocumentJobRepo) GetByDocumentID(ctx context.Context, documentID string) (model.DocumentJob, error) {
+	if r.getErr != nil {
+		return model.DocumentJob{}, r.getErr
+	}
+	for _, job := range r.jobs {
+		if job.DocumentID == documentID {
+			return job, nil
+		}
+	}
+	return model.DocumentJob{}, errors.New("document job not found")
+}
+
+func (r *stubDocumentJobRepo) ListPending(ctx context.Context, limit int) ([]model.DocumentJob, error) {
+	if r.pendingErr != nil {
+		return nil, r.pendingErr
+	}
+	jobs := make([]model.DocumentJob, 0)
+	for _, job := range r.jobs {
+		if job.Status == model.DocumentJobQueued {
+			jobs = append(jobs, job)
+		}
+	}
+	sort.Slice(jobs, func(i, j int) bool {
+		return jobs[i].CreatedAt.Before(jobs[j].CreatedAt)
+	})
+	if limit > 0 && len(jobs) > limit {
+		jobs = jobs[:limit]
+	}
+	return jobs, nil
+}
+
+func (r *stubDocumentJobRepo) DeleteByDocumentID(ctx context.Context, documentID string) error {
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+	for id, job := range r.jobs {
+		if job.DocumentID == documentID {
+			delete(r.jobs, id)
+		}
+	}
+	return nil
+}
+
 type stubParser struct {
 	parseResult model.ParseResult
 	parseErr    error
@@ -207,4 +294,112 @@ func (l *stubLLM) Generate(ctx context.Context, prompt string, opt model.Generat
 		return model.LLMResponse{}, l.err
 	}
 	return l.response, nil
+}
+
+type stubUserRepo struct {
+	users         map[string]model.User
+	createErr     error
+	getByIDErr    error
+	getByEmailErr error
+	getByNameErr  error
+}
+
+func newStubUserRepo() *stubUserRepo {
+	return &stubUserRepo{
+		users: make(map[string]model.User),
+	}
+}
+
+func (r *stubUserRepo) Create(ctx context.Context, user model.User) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.users[user.ID] = user
+	return nil
+}
+
+func (r *stubUserRepo) GetByID(ctx context.Context, id string) (model.User, error) {
+	if r.getByIDErr != nil {
+		return model.User{}, r.getByIDErr
+	}
+	user, ok := r.users[id]
+	if !ok {
+		return model.User{}, errors.New("user not found")
+	}
+	return user, nil
+}
+
+func (r *stubUserRepo) GetByEmail(ctx context.Context, email string) (model.User, error) {
+	if r.getByEmailErr != nil {
+		return model.User{}, r.getByEmailErr
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	for _, user := range r.users {
+		if strings.ToLower(strings.TrimSpace(user.Email)) == email {
+			return user, nil
+		}
+	}
+	return model.User{}, errors.New("user not found")
+}
+
+func (r *stubUserRepo) GetByUsername(ctx context.Context, username string) (model.User, error) {
+	if r.getByNameErr != nil {
+		return model.User{}, r.getByNameErr
+	}
+	username = strings.ToLower(strings.TrimSpace(username))
+	for _, user := range r.users {
+		if strings.ToLower(strings.TrimSpace(user.Username)) == username {
+			return user, nil
+		}
+	}
+	return model.User{}, errors.New("user not found")
+}
+
+type stubPasswordHasher struct {
+	hashValue string
+	hashErr   error
+	matchErr  error
+}
+
+func (h *stubPasswordHasher) Hash(password string) (string, error) {
+	if h.hashErr != nil {
+		return "", h.hashErr
+	}
+	if h.hashValue != "" {
+		return h.hashValue, nil
+	}
+	return "hashed:" + password, nil
+}
+
+func (h *stubPasswordHasher) Compare(hash string, password string) error {
+	if h.matchErr != nil {
+		return h.matchErr
+	}
+	if hash == "hashed:"+password || hash == password {
+		return nil
+	}
+	return errors.New("password mismatch")
+}
+
+type stubTokenManager struct {
+	token  string
+	err    error
+	claims model.AuthClaims
+}
+
+func (m *stubTokenManager) IssueToken(user model.User) (string, error) {
+	if m.err != nil {
+		return "", m.err
+	}
+	if m.token != "" {
+		return m.token, nil
+	}
+	return "token-" + user.ID, nil
+}
+
+func (m *stubTokenManager) ParseToken(token string) (model.AuthClaims, error) {
+	if m.err != nil {
+		return model.AuthClaims{}, m.err
+	}
+	return m.claims, nil
 }

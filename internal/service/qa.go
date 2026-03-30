@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"missay_Go_rag/internal/authctx"
 	"missay_Go_rag/internal/model"
 	"missay_Go_rag/internal/ports"
 )
@@ -12,6 +13,7 @@ const defaultInsufficientAnswer = "\u5f53\u524d\u8d44\u6599\u4e0d\u8db3\u4ee5\u5
 
 type QAAppService struct {
 	Embedder        ports.Embedder
+	Repo            ports.DocumentRepository
 	VectorDB        ports.VectorStore
 	PromptBuilder   ports.PromptBuilder
 	LLM             ports.LLMClient
@@ -52,9 +54,36 @@ func (s *QAAppService) Ask(ctx context.Context, req model.AskRequest) (model.Ask
 		minScore = 0
 	}
 
-	hits, err := s.VectorDB.Search(ctx, vectors[0], model.SearchOptions{
+	searchOpt := model.SearchOptions{
 		TopK:     topK,
 		MinScore: minScore,
+	}
+	if userID, ok := authctx.UserIDFromContext(ctx); ok {
+		if s.Repo == nil {
+			return model.AskResponse{}, internalError("document repository is required for authenticated search")
+		}
+		docs, err := s.Repo.List(ctx)
+		if err != nil {
+			return model.AskResponse{}, storageError("failed to load documents for authenticated search", err)
+		}
+		ownedDocs := filterDocumentsByUser(docs, userID)
+		if len(ownedDocs) == 0 {
+			return model.AskResponse{
+				Answer:  defaultInsufficientAnswer,
+				Sources: []model.SourceItem{},
+			}, nil
+		}
+
+		searchOpt.DocumentIDs = make([]string, 0, len(ownedDocs))
+		for _, doc := range ownedDocs {
+			searchOpt.DocumentIDs = append(searchOpt.DocumentIDs, doc.ID)
+		}
+	}
+
+	hits, err := s.VectorDB.Search(ctx, vectors[0], model.SearchOptions{
+		TopK:        searchOpt.TopK,
+		MinScore:    searchOpt.MinScore,
+		DocumentIDs: searchOpt.DocumentIDs,
 	})
 	if err != nil {
 		return model.AskResponse{}, storageError("failed to search related document chunks", err)

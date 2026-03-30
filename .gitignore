@@ -32,3 +32,4 @@ coverage.out
 !README.MD
 !readme.MD
 a.py
+*.log

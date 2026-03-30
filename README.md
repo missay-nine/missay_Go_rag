@@ -17,7 +17,7 @@
 
 ## 1. 仓库介绍
 
-这个仓库是一个 **Go 编写的 RAG Demo / MVP 项目**。
+这个仓库当前是一个 **Go 编写的 RAG Demo / MVP 项目**，同时已经开始往“适合后端面试展示”的方向升级。
 
 它提供了一套完整但足够轻量的流程：
 
@@ -71,6 +71,8 @@
 
 - **Go 1.24+**
 - **Gin**：HTTP 服务与路由
+- **可选 MySQL**：用户与文档元数据存储
+- **可选 JWT 鉴权**：注册 / 登录 / 用户隔离
 
 ### RAG 能力
 
@@ -81,7 +83,8 @@
 ### 存储
 
 - **本地文件存储**：保存上传的原始文档
-- **本地 JSON 元数据仓库**：保存文档信息
+- **本地 JSON 元数据仓库**：默认文档信息存储
+- **MySQL 元数据仓库**：升级模式下保存用户 / 文档信息
 - **本地 JSON 向量仓库**：保存文档切块和向量
 
 ### 前端
@@ -101,12 +104,14 @@
 
 当前版本支持：
 
+- 用户注册 / 登录 / 获取当前用户（开启鉴权模式后）
 - 上传 `.md` / `.txt` 文档
 - 解析 Markdown / 纯文本
 - 按片段切块
 - 调用 embedding 接口完成向量化
 - 基于本地向量库做 TopK 检索
 - 根据相似度阈值过滤低质量召回
+- 文档按用户隔离访问（开启鉴权模式后）
 - 调用 LLM 生成回答
 - 返回回答和来源片段
 - 删除文档及其相关元数据 / 向量数据
@@ -152,6 +157,16 @@
   -> 返回答案 + 来源片段
 ```
 
+开启鉴权升级模式后，还会变成：
+
+```text
+用户注册 / 登录
+  -> 获取 JWT
+  -> 携带 Token 上传文档
+  -> 文档绑定 user_id
+  -> 提问时仅检索当前用户文档
+```
+
 ---
 
 ## 7. 目录结构
@@ -163,13 +178,17 @@
 ├─ data/                   # 运行时数据目录（文档、metadata、vectors）
 ├─ internal/
 │  ├─ apperr/              # 统一业务错误类型
+│  ├─ authctx/             # 认证上下文
 │  ├─ document/            # 文档解析
 │  ├─ handler/             # HTTP handler
+│  ├─ middleware/          # 中间件
 │  ├─ model/               # 领域模型
 │  ├─ ports/               # 接口定义
 │  ├─ rag/                 # chunk / prompt / embedding / llm
+│  ├─ security/            # JWT / 密码加密
 │  ├─ service/             # 应用服务
 │  └─ store/               # 本地文件 / metadata / vector 存储
+├─ migrations/             # MySQL 初始化脚本
 ├─ scripts/                # PowerShell 启动/检查/构建脚本
 ├─ web/                    # 前端单页
 ├─ Dockerfile              # 容器构建
@@ -203,12 +222,22 @@ $env:DASHSCOPE_API_KEY="你的百炼Key"
 | 环境变量 | 默认值 | 说明 |
 |---|---:|---|
 | `APP_HTTP_PORT` | `8080` | HTTP 服务端口 |
+| `APP_AUTH_ENABLED` | `false` | 是否开启 JWT 鉴权模式 |
+| `APP_JWT_SECRET` | - | 鉴权模式下必填的 JWT 密钥 |
+| `APP_JWT_ISSUER` | `missay_Go_rag` | JWT issuer |
+| `APP_JWT_TTL_HOURS` | `72` | JWT 过期时长（小时） |
 | `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | DashScope 兼容接口地址 |
 | `DASHSCOPE_EMBEDDING_MODEL` | `text-embedding-v3` | embedding 模型 |
 | `DASHSCOPE_CHAT_MODEL` | `qwen-plus` | chat 模型 |
 | `DATA_DIR` | `data` | 数据根目录 |
 | `DATA_DOCS_DIR` | `data/docs` | 上传文档保存目录 |
 | `DATA_METADATA_PATH` | `data/metadata/documents.json` | 文档元数据文件 |
+| `DB_DRIVER` | `mysql` | 当前数据库驱动 |
+| `DB_DSN` | - | MySQL 连接串，开启鉴权模式时必填 |
+| `DB_AUTO_MIGRATE` | `true` | 启动时自动建表 |
+| `DB_MAX_OPEN_CONNS` | `10` | DB 最大连接数 |
+| `DB_MAX_IDLE_CONNS` | `5` | DB 最大空闲连接数 |
+| `DB_CONN_MAX_LIFETIME_MIN` | `30` | DB 连接最长存活时间（分钟） |
 | `RAG_TOP_K` | `5` | 检索返回片段数 |
 | `RAG_MIN_SCORE` | `0.15` | 检索最小相似度阈值 |
 | `RAG_CHUNK_SIZE` | `300` | 切块大小（按 rune 近似） |
@@ -244,6 +273,16 @@ $env:DASHSCOPE_API_KEY="你的百炼Key"
 .\scripts\run.ps1 -Port 8090 -ChatModel qwen-plus
 ```
 
+### 开启 MySQL + JWT 鉴权模式
+
+```powershell
+$env:DASHSCOPE_API_KEY="你的百炼Key"
+$env:APP_AUTH_ENABLED="true"
+$env:APP_JWT_SECRET="replace-with-a-strong-secret"
+$env:DB_DSN="user:pass@tcp(127.0.0.1:3306)/gorag?charset=utf8mb4&parseTime=true&loc=Local"
+go run .
+```
+
 启动后访问：
 
 - 首页：`http://localhost:8080/`
@@ -253,23 +292,44 @@ $env:DASHSCOPE_API_KEY="你的百炼Key"
 
 ## 11. API 快速示例
 
+### 注册
+
+```powershell
+curl -X POST "http://localhost:8080/api/auth/register" `
+  -H "Content-Type: application/json" `
+  -d "{\"username\":\"alice\",\"email\":\"alice@example.com\",\"password\":\"secret123\"}"
+```
+
+### 登录
+
+```powershell
+curl -X POST "http://localhost:8080/api/auth/login" `
+  -H "Content-Type: application/json" `
+  -d "{\"identifier\":\"alice@example.com\",\"password\":\"secret123\"}"
+```
+
+> 当 `APP_AUTH_ENABLED=true` 时，下面的文档和问答接口都需要携带 `Authorization: Bearer <token>`。
+
 ### 上传文档
 
 ```powershell
 curl -X POST "http://localhost:8080/api/documents/upload" `
+  -H "Authorization: Bearer <token>" `
   -F "file=@data/example.md"
 ```
 
 ### 获取文档列表
 
 ```powershell
-curl "http://localhost:8080/api/documents"
+curl "http://localhost:8080/api/documents" `
+  -H "Authorization: Bearer <token>"
 ```
 
 ### 提问
 
 ```powershell
 curl -X POST "http://localhost:8080/api/ask" `
+  -H "Authorization: Bearer <token>" `
   -H "Content-Type: application/json" `
   -d "{\"question\":\"Go 语言的 GMP 调度模型是什么？\"}"
 ```
@@ -277,7 +337,8 @@ curl -X POST "http://localhost:8080/api/ask" `
 ### 删除文档
 
 ```powershell
-curl -X DELETE "http://localhost:8080/api/documents/<document-id>"
+curl -X DELETE "http://localhost:8080/api/documents/<document-id>" `
+  -H "Authorization: Bearer <token>"
 ```
 
 ---
@@ -346,6 +407,7 @@ docker run --rm -p 8080:8080 `
 - 增加启动/检查/构建脚本
 - 增加 Dockerfile 与 `.dockerignore`
 - 增加 GitHub Actions CI 配置
+- 增加可选 MySQL 存储、JWT 鉴权与用户隔离基础能力
 
 ---
 

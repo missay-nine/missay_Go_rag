@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"missay_Go_rag/internal/apperr"
+	"missay_Go_rag/internal/authctx"
 	"missay_Go_rag/internal/model"
 )
 
@@ -90,5 +91,41 @@ func TestQAAppServiceAskUsesConfiguredMinScore(t *testing.T) {
 	}
 	if vectorStore.lastSearch.MinScore != 0.42 {
 		t.Fatalf("vectorStore.lastSearch.MinScore = %v, want %v", vectorStore.lastSearch.MinScore, 0.42)
+	}
+}
+
+func TestQAAppServiceAskFiltersSearchToAuthenticatedUsersDocuments(t *testing.T) {
+	t.Parallel()
+
+	repo := newStubDocumentRepo()
+	repo.docs["doc_1"] = model.Document{ID: "doc_1", UserID: "user_1"}
+	repo.docs["doc_2"] = model.Document{ID: "doc_2", UserID: "user_2"}
+	vectorStore := &stubVectorStore{
+		searchHits: []model.ScoredChunk{
+			{
+				Chunk: model.Chunk{DocumentID: "doc_1", DocumentName: "doc1", ID: "chunk_1", Content: "hello"},
+				Score: 0.9,
+			},
+		},
+	}
+	svc := &QAAppService{
+		Repo:            repo,
+		Embedder:        &stubEmbedder{vectors: [][]float64{{0.1, 0.2}}},
+		VectorDB:        vectorStore,
+		PromptBuilder:   &stubPromptBuilder{prompt: "prompt"},
+		LLM:             &stubLLM{response: model.LLMResponse{Text: "answer"}},
+		DefaultMinScore: 0.2,
+	}
+
+	ctx := authctx.WithPrincipal(context.Background(), authctx.Principal{UserID: "user_1"})
+	resp, err := svc.Ask(ctx, model.AskRequest{Question: "hello"})
+	if err != nil {
+		t.Fatalf("Ask() error = %v", err)
+	}
+	if len(resp.Sources) != 1 {
+		t.Fatalf("len(resp.Sources) = %d, want 1", len(resp.Sources))
+	}
+	if len(vectorStore.lastSearch.DocumentIDs) != 1 || vectorStore.lastSearch.DocumentIDs[0] != "doc_1" {
+		t.Fatalf("vectorStore.lastSearch.DocumentIDs = %#v", vectorStore.lastSearch.DocumentIDs)
 	}
 }

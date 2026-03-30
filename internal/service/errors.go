@@ -17,6 +17,18 @@ func unsupportedMedia(message string) error {
 	return apperr.New(apperr.KindUnsupported, message)
 }
 
+func unauthorizedError(message string) error {
+	return apperr.New(apperr.KindUnauthorized, message)
+}
+
+func forbiddenError(message string) error {
+	return apperr.New(apperr.KindForbidden, message)
+}
+
+func conflictError(message string) error {
+	return apperr.New(apperr.KindConflict, message)
+}
+
 func internalError(message string) error {
 	return apperr.New(apperr.KindInternal, message)
 }
@@ -85,6 +97,11 @@ func classifyPromptError(err error) error {
 
 func isNotFoundError(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "not found")
+}
+
+func isDuplicateError(err error) bool {
+	lower := strings.ToLower(strings.TrimSpace(err.Error()))
+	return strings.Contains(lower, "duplicate") || strings.Contains(lower, "already exists")
 }
 
 func joinCleanupError(kind apperr.Kind, message string, cause error, cleanupErrs ...error) error {

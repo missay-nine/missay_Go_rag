@@ -394,6 +394,55 @@
       }
     }
 
+    function sleep(ms) {
+      return new Promise((resolve) => window.setTimeout(resolve, ms));
+    }
+
+    async function trackDocumentProcessing(documentId, filename) {
+      if (!documentId) {
+        return;
+      }
+
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        try {
+          const [docData, jobData] = await Promise.all([
+            requestJSON("/api/documents/" + documentId),
+            requestJSON("/api/documents/" + documentId + "/job")
+          ]);
+
+          const doc = docData.document || {};
+          const job = jobData.job || {};
+          const docStatusText = doc.status || "-";
+          const jobStatusText = job.status || "-";
+
+          await refreshDocuments({ silent: true });
+
+          if (jobStatusText === "completed" || docStatusText === "ready") {
+            setStatus(uploadStatus, "\u6587\u6863 " + (filename || documentId) + " \u5904\u7406\u5b8c\u6210\uff0c\u5df2\u53ef\u7528\u4e8e\u95ee\u7b54\u3002");
+            return;
+          }
+
+          if (jobStatusText === "failed" || docStatusText === "failed") {
+            const reason = doc.errorMsg || job.errorMsg || "\u672a\u77e5\u9519\u8bef";
+            setStatus(uploadStatus, "\u6587\u6863 " + (filename || documentId) + " \u5904\u7406\u5931\u8d25\uff1a" + reason, true);
+            return;
+          }
+
+          setStatus(
+            uploadStatus,
+            "\u6587\u6863\u5df2\u4e0a\u4f20\uff0c\u6b63\u5728\u540e\u53f0\u5904\u7406... document=" + docStatusText + " | job=" + jobStatusText
+          );
+        } catch (error) {
+          setStatus(uploadStatus, error.message, true);
+          return;
+        }
+
+        await sleep(1500);
+      }
+
+      setStatus(uploadStatus, "\u6587\u6863\u5df2\u5165\u961f\uff0c\u8bf7\u7a0d\u540e\u624b\u52a8\u5237\u65b0\u5217\u8868\u67e5\u770b\u6700\u7ec8\u72b6\u6001\u3002");
+    }
+
     async function uploadDocument() {
       const file = uploadFile.files[0];
       if (!file) {
@@ -406,15 +455,19 @@
 
       try {
         setButtonLoading(uploadBtn, true);
-        setStatus(uploadStatus, "\u6b63\u5728\u4e0a\u4f20\u5e76\u5904\u7406\u6587\u6863...");
+        setStatus(uploadStatus, "\u6b63\u5728\u4e0a\u4f20\u6587\u6863...");
         const data = await requestJSON("/api/documents/upload", {
           method: "POST",
           body: formData
         });
-        setStatus(uploadStatus, "\u4e0a\u4f20\u6210\u529f\uff1a" + data.filename + "\uff0c\u5171\u751f\u6210 " + data.chunks + " \u4e2a\u7247\u6bb5\u3002");
+        setStatus(
+          uploadStatus,
+          "\u4e0a\u4f20\u6210\u529f\uff1a" + data.filename + "\uff0c\u5df2\u8fdb\u5165\u5904\u7406\u961f\u5217\u3002document=" + (data.status || "-") + " | job=" + (data.jobStatus || "-")
+        );
 
         uploadFile.value = "";
         await refreshDocuments({ silent: true });
+        await trackDocumentProcessing(data.id, data.filename);
       } catch (error) {
         setStatus(uploadStatus, error.message, true);
       } finally {

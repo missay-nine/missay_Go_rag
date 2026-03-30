@@ -36,10 +36,12 @@ func (h *DocumentHandler) Upload(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id":       result.Document.ID,
-		"filename": result.Document.FileName,
-		"chunks":   len(result.Chunks),
-		"status":   result.Document.Status,
+		"id":        result.Document.ID,
+		"jobId":     result.Job.ID,
+		"filename":  result.Document.FileName,
+		"chunks":    len(result.Chunks),
+		"status":    result.Document.Status,
+		"jobStatus": result.Job.Status,
 	})
 }
 
@@ -57,6 +59,52 @@ func (h *DocumentHandler) List(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"documents": docs,
+	})
+}
+
+func (h *DocumentHandler) Get(c *gin.Context) {
+	if h.Service == nil {
+		writeAppError(c, apperr.New(apperr.KindInternal, "document service not configured"))
+		return
+	}
+
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		writeAppError(c, apperr.New(apperr.KindBadRequest, "document id is required"))
+		return
+	}
+
+	doc, err := h.Service.Get(c.Request.Context(), id)
+	if err != nil {
+		writeAppError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"document": doc,
+	})
+}
+
+func (h *DocumentHandler) GetJob(c *gin.Context) {
+	if h.Service == nil {
+		writeAppError(c, apperr.New(apperr.KindInternal, "document service not configured"))
+		return
+	}
+
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		writeAppError(c, apperr.New(apperr.KindBadRequest, "document id is required"))
+		return
+	}
+
+	job, err := h.Service.GetJob(c.Request.Context(), id)
+	if err != nil {
+		writeAppError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"job": job,
 	})
 }
 

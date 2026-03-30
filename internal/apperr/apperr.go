@@ -8,13 +8,15 @@ import (
 type Kind string
 
 const (
-	KindBadRequest  Kind = "BAD_REQUEST"
-	KindUnsupported Kind = "UNSUPPORTED_MEDIA_TYPE"
-	KindNotFound    Kind = "NOT_FOUND"
-	KindConflict    Kind = "CONFLICT"
-	KindDependency  Kind = "DEPENDENCY_ERROR"
-	KindStorage     Kind = "STORAGE_ERROR"
-	KindInternal    Kind = "INTERNAL_ERROR"
+	KindBadRequest   Kind = "BAD_REQUEST"
+	KindUnauthorized Kind = "UNAUTHORIZED"
+	KindForbidden    Kind = "FORBIDDEN"
+	KindUnsupported  Kind = "UNSUPPORTED_MEDIA_TYPE"
+	KindNotFound     Kind = "NOT_FOUND"
+	KindConflict     Kind = "CONFLICT"
+	KindDependency   Kind = "DEPENDENCY_ERROR"
+	KindStorage      Kind = "STORAGE_ERROR"
+	KindInternal     Kind = "INTERNAL_ERROR"
 )
 
 type Error struct {
@@ -84,6 +86,10 @@ func StatusCode(err error) int {
 	switch KindOf(err) {
 	case KindBadRequest:
 		return http.StatusBadRequest
+	case KindUnauthorized:
+		return http.StatusUnauthorized
+	case KindForbidden:
+		return http.StatusForbidden
 	case KindUnsupported:
 		return http.StatusUnsupportedMediaType
 	case KindNotFound:
