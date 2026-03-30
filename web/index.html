@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoRAG 面试助手</title>
+  <style>
+    :root {
+      --bg: #f4f7f2;
+      --card: #ffffff;
+      --ink: #14281d;
+      --muted: #4e6357;
+      --line: #d7e2d8;
+      --brand: #1f8a5b;
+      --brand-deep: #176643;
+      --alert: #b93434;
+      --shadow: 0 8px 26px rgba(20, 40, 29, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Noto Sans SC", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 0%, rgba(31, 138, 91, 0.15), transparent 38%),
+        radial-gradient(circle at 88% 12%, rgba(164, 204, 176, 0.4), transparent 30%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    main {
+      max-width: 1024px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      letter-spacing: 0.4px;
+    }
+
+    p.sub {
+      margin-top: 8px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      animation: rise 0.35s ease both;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="file"],
+    button,
+    textarea {
+      font: inherit;
+    }
+
+    textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--ink);
+      background: #fbfdfa;
+      min-height: 108px;
+      resize: vertical;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      background: var(--brand);
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover { background: var(--brand-deep); transform: translateY(-1px); }
+    button:disabled { cursor: not-allowed; opacity: 0.7; transform: none; }
+    button.danger { background: var(--alert); }
+    button.danger:hover { background: #8f2424; }
+
+    .muted { color: var(--muted); font-size: 14px; }
+
+    .status {
+      margin-top: 10px;
+      min-height: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .status.error { color: var(--alert); }
+
+    ul.docs {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    ul.docs li {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fcfffd;
+    }
+
+    .doc-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 14px;
+      min-width: 0;
+    }
+
+    .doc-meta strong {
+      word-break: break-all;
+    }
+
+    .doc-error {
+      color: var(--alert);
+    }
+
+    pre.answer {
+      white-space: pre-wrap;
+      line-height: 1.55;
+      margin: 10px 0 0;
+      background: #f6fbf7;
+      border: 1px solid #d3e7d8;
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 56px;
+    }
+
+    .sources {
+      margin-top: 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .source {
+      border-left: 4px solid var(--brand);
+      background: #fbfffc;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    .source-title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>GoRAG 面试助手</h1>
+    <p class="sub">上传本地面经或笔记（支持 .md / .txt），系统会完成切块、向量化与检索增强问答。</p>
+
+    <div class="grid">
+      <section class="card">
+        <h3>文档上传</h3>
+        <p class="muted">请选择一个 Markdown 或文本文件。</p>
+        <div class="row">
+          <input id="uploadFile" type="file" accept=".md,.txt" />
+          <button id="uploadBtn" type="button">上传并入库</button>
+        </div>
+        <div id="uploadStatus" class="status"></div>
+      </section>
+
+      <section class="card">
+        <h3>文档列表</h3>
+        <div class="row">
+          <button id="refreshBtn" type="button">刷新列表</button>
+        </div>
+        <div id="docStatus" class="status"></div>
+        <ul id="docList" class="docs"></ul>
+      </section>
+
+      <section class="card">
+        <h3>提问</h3>
+        <textarea id="questionInput" placeholder="例如：Go 语言的 GMP 调度模型是什么？"></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button id="askBtn" type="button">提交问题</button>
+        </div>
+        <div id="askStatus" class="status"></div>
+        <pre id="answerBox" class="answer"></pre>
+        <div id="sources" class="sources"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const uploadFile = document.getElementById("uploadFile");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const askBtn = document.getElementById("askBtn");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const docStatus = document.getElementById("docStatus");
+    const askStatus = document.getElementById("askStatus");
+    const docList = document.getElementById("docList");
+    const questionInput = document.getElementById("questionInput");
+    const answerBox = document.getElementById("answerBox");
+    const sourcesBox = document.getElementById("sources");
+
+    function setStatus(element, text, isError = false) {
+      element.textContent = text || "";
+      element.classList.toggle("error", Boolean(isError));
+    }
+
+    function setButtonLoading(button, loading) {
+      if (!button.dataset.defaultText) {
+        button.dataset.defaultText = button.textContent;
+      }
+      button.disabled = loading;
+      button.textContent = loading ? "\u5904\u7406\u4e2d..." : button.dataset.defaultText;
+    }
+
+    async function requestJSON(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = data.message || ("\u8bf7\u6c42\u5931\u8d25\uff08" + response.status + "\uff09");
+        throw new Error(message);
+      }
+      return data;
+    }
+
+    function formatDateTime(value) {
+      if (!value) {
+        return "";
+      }
+
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) {
+        return String(value);
+      }
+
+      return parsed.toLocaleString("zh-CN", { hour12: false });
+    }
+
+    function clearAnswer() {
+      answerBox.textContent = "";
+      sourcesBox.innerHTML = "";
+    }
+
+    function renderSources(sources) {
+      sourcesBox.innerHTML = "";
+      if (!Array.isArray(sources) || sources.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "muted";
+        empty.textContent = "\u6682\u65e0\u5f15\u7528\u7247\u6bb5\u3002";
+        sourcesBox.appendChild(empty);
+        return;
+      }
+
+      sources.forEach((source, index) => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "source";
+
+        const title = document.createElement("div");
+        title.className = "source-title";
+        title.textContent = "\u6765\u6e90 " + (index + 1) + " | " + (source.document || "unknown") + " | score=" + Number(source.score || 0).toFixed(4);
+
+        const body = document.createElement("div");
+        body.textContent = source.chunk || "";
+
+        wrapper.appendChild(title);
+        wrapper.appendChild(body);
+        sourcesBox.appendChild(wrapper);
+      });
+    }
+
+    function renderDocuments(documents) {
+      docList.innerHTML = "";
+
+      if (!Array.isArray(documents) || documents.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "muted";
+        empty.textContent = "\u6682\u65e0\u6587\u6863\u3002";
+        docList.appendChild(empty);
+        return;
+      }
+
+      documents.forEach((doc) => {
+        const item = document.createElement("li");
+
+        const meta = document.createElement("div");
+        meta.className = "doc-meta";
+
+        const name = document.createElement("strong");
+        name.textContent = doc.fileName || doc.title || doc.id || "\u672a\u547d\u540d\u6587\u6863";
+
+        const summary = document.createElement("span");
+        summary.className = "muted";
+        summary.textContent = "id: " + (doc.id || "-") + " | chunks: " + (doc.chunkCount ?? 0) + " | status: " + (doc.status || "-");
+
+        meta.appendChild(name);
+        meta.appendChild(summary);
+
+        const updatedAt = formatDateTime(doc.updatedAt || doc.createdAt);
+        if (updatedAt) {
+          const time = document.createElement("span");
+          time.className = "muted";
+          time.textContent = "\u66f4\u65b0\u65f6\u95f4\uff1a" + updatedAt;
+          meta.appendChild(time);
+        }
+
+        if (doc.errorMsg) {
+          const error = document.createElement("span");
+          error.className = "doc-error";
+          error.textContent = "\u5931\u8d25\u539f\u56e0\uff1a" + doc.errorMsg;
+          meta.appendChild(error);
+        }
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "danger";
+        removeButton.textContent = "\u5220\u9664";
+        removeButton.addEventListener("click", async () => {
+          if (!doc.id) {
+            setStatus(docStatus, "\u5f53\u524d\u6587\u6863\u7f3a\u5c11 id\uff0c\u65e0\u6cd5\u5220\u9664\u3002", true);
+            return;
+          }
+
+          if (!window.confirm("\u786e\u8ba4\u5220\u9664\u6587\u6863\u201c" + (doc.fileName || doc.id) + "\u201d\uff1f")) {
+            return;
+          }
+
+          try {
+            setButtonLoading(removeButton, true);
+            setStatus(docStatus, "\u6b63\u5728\u5220\u9664\u6587\u6863 " + doc.id + " ...");
+            await requestJSON("/api/documents/" + doc.id, { method: "DELETE" });
+            setStatus(docStatus, "\u6587\u6863 " + doc.id + " \u5df2\u5220\u9664\u3002");
+            await refreshDocuments({ silent: true });
+          } catch (error) {
+            setStatus(docStatus, error.message, true);
+          } finally {
+            setButtonLoading(removeButton, false);
+          }
+        });
+
+        item.appendChild(meta);
+        item.appendChild(removeButton);
+        docList.appendChild(item);
+      });
+    }
+
+    async function refreshDocuments(options = {}) {
+      const silent = Boolean(options.silent);
+      if (!silent) {
+        setStatus(docStatus, "\u6b63\u5728\u83b7\u53d6\u6587\u6863\u5217\u8868...");
+      }
+
+      try {
+        const data = await requestJSON("/api/documents");
+        renderDocuments(data.documents || []);
+        setStatus(docStatus, "\u6587\u6863\u5217\u8868\u5df2\u66f4\u65b0\u3002");
+      } catch (error) {
+        setStatus(docStatus, error.message, true);
+      }
+    }
+
+    async function uploadDocument() {
+      const file = uploadFile.files[0];
+      if (!file) {
+        setStatus(uploadStatus, "\u8bf7\u5148\u9009\u62e9\u4e00\u4e2a .md \u6216 .txt \u6587\u4ef6\u3002", true);
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        setButtonLoading(uploadBtn, true);
+        setStatus(uploadStatus, "\u6b63\u5728\u4e0a\u4f20\u5e76\u5904\u7406\u6587\u6863...");
+        const data = await requestJSON("/api/documents/upload", {
+          method: "POST",
+          body: formData
+        });
+        setStatus(uploadStatus, "\u4e0a\u4f20\u6210\u529f\uff1a" + data.filename + "\uff0c\u5171\u751f\u6210 " + data.chunks + " \u4e2a\u7247\u6bb5\u3002");
+
+        uploadFile.value = "";
+        await refreshDocuments({ silent: true });
+      } catch (error) {
+        setStatus(uploadStatus, error.message, true);
+      } finally {
+        setButtonLoading(uploadBtn, false);
+      }
+    }
+
+    async function askQuestion() {
+      const question = questionInput.value.trim();
+      if (!question) {
+        setStatus(askStatus, "\u95ee\u9898\u4e0d\u80fd\u4e3a\u7a7a\u3002", true);
+        return;
+      }
+
+      clearAnswer();
+
+      try {
+        setButtonLoading(askBtn, true);
+        setStatus(askStatus, "\u6b63\u5728\u751f\u6210\u56de\u7b54...");
+
+        const data = await requestJSON("/api/ask", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ question })
+        });
+
+        const sources = Array.isArray(data.sources) ? data.sources : [];
+        answerBox.textContent = data.answer || "\uff08\u672a\u8fd4\u56de\u56de\u7b54\u5185\u5bb9\uff09";
+        renderSources(sources);
+        setStatus(askStatus, "\u56de\u7b54\u5b8c\u6210\uff0c\u547d\u4e2d " + sources.length + " \u4e2a\u53c2\u8003\u7247\u6bb5\u3002");
+      } catch (error) {
+        setStatus(askStatus, error.message, true);
+      } finally {
+        setButtonLoading(askBtn, false);
+      }
+    }
+
+    uploadBtn.addEventListener("click", uploadDocument);
+    refreshBtn.addEventListener("click", () => refreshDocuments());
+    askBtn.addEventListener("click", askQuestion);
+
+    questionInput.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        askQuestion();
+      }
+    });
+
+    refreshDocuments();
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.git
+.github
+.cache
+bin
+data
+.env
+.env.local
+*.exe
+*.test
+coverage.out

@@ -1,0 +1,34 @@
+.cache/
+
+# Runtime data
+data/docs/
+data/metadata/
+
+# Build outputs
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Local environment files
+.env
+.env.local
+
+# Ignore markdown files, but keep README
+*.md
+*.MD
+!README.md
+!readme.md
+!README.MD
+!readme.MD
+a.py
